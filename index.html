@@ -1,0 +1,1313 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Galeria EEEP — All-in-one (Admin + Comments + IndexedDB)</title>
+<meta name="description" content="Galeria EEEP — demo local com IndexedDB, login (hash), painel admin, likes 1 por usuário, download seguro e música de fundo." />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;800&display=swap" rel="stylesheet">
+<style>
+/* -------------------------
+   Theme tokens & base
+   ------------------------- */
+:root{
+  --bg:#061017;--bg-2:#07151b;--surface:#0e1720;--panel:#0f1b24;
+  --accent:#00d07a;--accent-2:#00b86a;--muted:#93b9aa;--text:#e6fff0;
+  --glass: rgba(255,255,255,0.04);
+  --radius:14px; --shadow-lg: 0 14px 40px rgba(0,0,0,0.6);
+  font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+}
+[data-theme="light"]{
+  --bg:#f4fbf6;--bg-2:#f2fbf2;--surface:#f7fff7;--panel:#f0fff4;
+  --accent:#0f9d58;--accent-2:#0b8b50;--muted:#4d6a5a;--text:#072018;
+  --glass: rgba(3,10,5,0.04); --shadow-lg: 0 8px 24px rgba(3,10,5,0.08);
+}
+
+/* Reset */
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;background:linear-gradient(180deg,var(--bg),var(--bg-2));
+  color:var(--text);-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;
+  -webkit-tap-highlight-color: transparent;
+  font-size:14px;
+}
+/* Layout */
+.app {
+  max-width:1200px;margin:28px auto;padding:22px;display:grid;
+  grid-template-columns: 300px 1fr; gap:18px;
+}
+.header{
+  grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;
+  padding:14px;border-radius:12px;background:linear-gradient(180deg, rgba(255,255,255,0.03), transparent);
+  box-shadow:var(--shadow-lg);backdrop-filter: blur(8px);
+}
+.brand{display:flex;align-items:center;gap:12px}
+.logo{
+  width:56px;height:56px;border-radius:12px;background:linear-gradient(135deg,var(--accent),var(--accent-2));
+  display:flex;align-items:center;justify-content:center;font-weight:800;color:#042012;font-size:18px;
+  box-shadow: 0 6px 18px rgba(0,0,0,0.35);
+}
+.header h1{margin:0;font-size:1.15rem}
+.header .meta{font-size:12px;color:var(--muted)}
+
+/* Sidebar */
+.sidebar{
+  background:linear-gradient(180deg,rgba(255,255,255,0.02),transparent);
+  padding:14px;border-radius:12px;box-shadow:var(--shadow-lg);height:calc(100vh - 120px);position:sticky;top:28px;overflow:auto;
+}
+.tabs{display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+.tab{
+  padding:10px;border-radius:10px;background:transparent;border:1px solid rgba(255,255,255,0.03);
+  color:var(--text);cursor:pointer;display:flex;justify-content:space-between;align-items:center;
+}
+.tab.active{background:linear-gradient(90deg,var(--accent)08%,transparent);font-weight:700;box-shadow: 0 6px 18px rgba(0,0,0,0.25)}
+.uploadBox{margin-top:12px;padding:12px;background:var(--panel);border-radius:12px;border:1px solid rgba(255,255,255,0.03)}
+.small{font-size:13px;color:var(--muted)}
+.input,textarea,select{width:100%;padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:var(--text);outline:none}
+.drag{border:2px dashed rgba(255,255,255,0.06);padding:12px;border-radius:10px;text-align:center;cursor:pointer}
+
+/* Content area */
+.content{background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent);padding:14px;border-radius:12px;box-shadow:var(--shadow-lg);min-height:60vh}
+.toolbar{display:flex;gap:10px;align-items:center;margin-bottom:12px}
+.search{flex:1;padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:var(--text)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.card{background:linear-gradient(180deg,var(--panel), rgba(255,255,255,0.01));padding:12px;border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,0.5);display:flex;flex-direction:column;gap:10px}
+.media{height:160px;border-radius:10px;overflow:hidden;background:#00000010;display:flex;align-items:center;justify-content:center}
+.metaRow{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--muted)}
+.actions{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap}
+
+/* Buttons */
+.btn{padding:8px 12px;border-radius:10px;border:0;background:var(--accent);color:#042012;cursor:pointer;font-weight:700;box-shadow: 0 8px 18px rgba(0,0,0,0.25)}
+.btn.ghost{background:transparent;border:1px solid rgba(255,255,255,0.06);color:var(--text);font-weight:700}
+.btn.warn{background:#ff6b6b;color:#fff}
+.btn.small{padding:6px 8px;font-size:13px}
+
+/* Modal */
+.modal{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:linear-gradient(rgba(0,0,0,0.55),rgba(0,0,0,0.6));z-index:120}
+.modalInner{background:linear-gradient(180deg,var(--surface), rgba(255,255,255,0.01));padding:18px;border-radius:14px;max-width:920px;width:94%;box-shadow:var(--shadow-lg);position:relative;color:var(--text)}
+.closeX{position:absolute;right:16px;top:14px;border:0;background:transparent;color:var(--text);font-size:20px}
+
+/* Footer player */
+.footerPlayer{position:fixed;left:18px;right:18px;bottom:18px;background:linear-gradient(90deg,var(--surface),transparent);padding:10px;border-radius:12px;display:flex;align-items:center;justify-content:space-between;gap:10px;box-shadow:var(--shadow-lg);z-index:70}
+.player-controls{display:flex;gap:8px;align-items:center}
+input[type=range]{width:130px}
+
+/* Comments */
+.commentList{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.comment{background:rgba(255,255,255,0.02);padding:10px;border-radius:10px}
+.commentHeader{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.avatar{width:36px;height:36px;border-radius:50%;background:var(--accent);display:inline-flex;align-items:center;justify-content:center;font-weight:800;color:#042012}
+.commentMeta{font-size:12px;color:var(--muted)}
+
+/* Admin panel */
+.admin-panel{position:fixed;inset:22px;border-radius:16px;background:linear-gradient(180deg, rgba(2,6,10,0.6), rgba(2,6,10,0.55));box-shadow:0 30px 80px rgba(0,0,0,0.7);display:none;z-index:140;overflow:hidden}
+.admin-sidebar{width:300px;float:left;padding:20px;border-right:1px solid rgba(255,255,255,0.03);height:100%;background:linear-gradient(180deg, rgba(255,255,255,0.02), transparent)}
+.admin-content{margin-left:300px;height:100%;padding:24px;overflow:auto}
+.admin-btn{display:block;width:100%;text-align:left;padding:12px;border-radius:10px;margin-bottom:10px;background:transparent;border:1px solid rgba(255,255,255,0.04);color:var(--text);cursor:pointer}
+
+/* responsiveness */
+@media (max-width:1100px){
+  .app{grid-template-columns: 1fr; padding:12px}
+  .sidebar{display:none}
+  .admin-panel{left:8px;right:8px;top:8px;bottom:8px;border-radius:10px}
+}
+</style>
+</head>
+<body data-theme="dark">
+
+<div class="app" role="application" aria-label="Galeria EEEP">
+  <header class="header" role="banner">
+    <div class="brand">
+      <div class="logo">EEEP</div>
+      <div>
+        <h1>Galeria <span style="color:var(--accent)">EEEP</span></h1>
+        <div class="meta small">Versão demo — armazenamento local (IndexedDB)</div>
+      </div>
+    </div>
+
+    <div style="display:flex;align-items:center;gap:12px">
+      <div id="userArea" class="small" aria-live="polite">Não logado</div>
+      <button id="btnTheme" class="btn ghost small" title="Alternar tema">Tema</button>
+      <button id="btnOpenLogin" class="btn small">Entrar / Cadastrar</button>
+      <button id="btnAdminOpen" class="btn ghost small" title="Abrir painel de administração" style="display:none">Admin</button>
+    </div>
+  </header>
+
+  <aside class="sidebar" aria-label="Barra lateral">
+    <div>
+      <strong>Abas</strong>
+      <div id="tabs" class="tabs" role="tablist" aria-label="Categorias"></div>
+    </div>
+
+    <div class="uploadBox" aria-label="Formulário de upload">
+      <strong>Nova postagem</strong>
+      <div class="small">Somente Professor pode publicar em Coordenação</div>
+
+      <div style="margin-top:8px">
+        <label class="small">Curso</label>
+        <input id="inputCurso" class="input" placeholder="Curso / setor (coordenação para coord)" />
+      </div>
+
+      <div style="margin-top:8px">
+        <label class="small">Tipo de evento</label>
+        <select id="selectTipo" class="input">
+          <option>Apresentação</option><option>Concurso</option><option>Feira</option><option>Reunião</option><option>Outro</option>
+        </select>
+      </div>
+
+      <div style="margin-top:8px">
+        <label class="small">Ano</label>
+        <input id="inputAno" class="input" type="number" min="2000" max="2099" value="2025" />
+      </div>
+
+      <div style="margin-top:8px">
+        <label class="small">Descrição</label>
+        <textarea id="inputDesc" class="input" rows="3" maxlength="1000" placeholder="Descrição (máx 1000)"></textarea>
+      </div>
+
+      <div style="margin-top:10px">
+        <label class="drag" id="dropArea" tabindex="0">Arraste arquivo aqui ou clique
+          <input id="fileInput" type="file" accept="image/*,video/*,application/pdf" style="display:none" />
+        </label>
+        <div id="preview" class="small muted" aria-live="polite" style="margin-top:8px"></div>
+      </div>
+
+      <div style="display:flex;gap:8px;margin-top:12px">
+        <button id="btnUpload" class="btn">Adicionar</button>
+        <button id="btnClear" class="btn ghost">Limpar</button>
+      </div>
+      <div id="uploadNote" class="small muted" style="margin-top:8px">Tamanhos sugeridos: imagens ≤10MB, vídeos ≤50MB, pdf ≤20MB.</div>
+    </div>
+
+    <hr style="margin:12px 0;border:none;border-top:1px solid rgba(255,255,255,0.03)">
+
+    <div style="margin-top:8px">
+      <strong>Dev / Debug</strong>
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <button id="btnShowStorage" class="btn ghost small">Mostrar storage</button>
+        <button id="btnClearStorage" class="btn warn small">Limpar storage</button>
+      </div>
+    </div>
+  </aside>
+
+  <main class="content" role="main" aria-live="polite">
+    <div class="toolbar" role="region" aria-label="Ferramentas">
+      <input id="searchInput" class="search" placeholder="Buscar por curso, tipo, descrição..." />
+      <select id="filterTipo" class="input small"><option value="">Todos os tipos</option></select>
+      <select id="filterAno" class="input small"><option value="">Todos os anos</option></select>
+      <button id="btnExport" class="btn ghost small">Exportar .json</button>
+      <input id="importFile" type="file" accept="application/json" style="display:none" />
+      <button id="btnImport" class="btn ghost small">Importar .json</button>
+    </div>
+
+    <div id="gallery" class="grid" role="list"></div>
+    <div id="noResults" class="small muted" style="display:none;margin-top:12px">Nenhum projeto encontrado.</div>
+  </main>
+</div>
+
+<!-- MODAL: Login / Cadastro -->
+<div id="modalLogin" class="modal" role="dialog" aria-modal="true" aria-hidden="true">
+  <div class="modalInner" role="document">
+    <button id="closeLogin" class="closeX" aria-label="Fechar">✕</button>
+    <h3>Entrar / Cadastrar</h3>
+    <p class="small muted">Crie um usuário local — senha é armazenada como hash (SHA-256).</p>
+
+    <div style="display:flex;gap:8px;margin-top:10px">
+      <input id="authNome" class="input" placeholder="Nome" />
+      <input id="authIdade" class="input" placeholder="Idade" type="number" min="6" max="120" />
+    </div>
+
+    <div style="display:flex;gap:8px;margin-top:8px">
+      <select id="authCargo" class="input">
+        <option value="Espectador">Espectador</option>
+        <option value="Aluno">Aluno</option>
+        <option value="Professor">Professor</option>
+      </select>
+      <input id="authSenha" class="input" placeholder="Senha (mín 6)" type="password" />
+    </div>
+
+    <div style="display:flex;gap:8px;margin-top:12px">
+      <button id="btnRegister" class="btn">Cadastrar</button>
+      <button id="btnLoginModal" class="btn ghost">Entrar</button>
+      <button id="btnDemo" class="btn ghost">Login Demo</button>
+    </div>
+
+    <div id="authFeedback" class="small muted" style="margin-top:10px"></div>
+    <hr style="margin-top:12px;border:none;border-top:1px solid rgba(255,255,255,0.03)">
+    <div class="small muted" style="margin-top:8px">
+      Nota: autenticação local — não segura para produção. Para produção use backend (JWT, HTTPS) e armazenamento seguro de senhas.
+    </div>
+  </div>
+</div>
+
+<!-- MODAL: Post view / edit -->
+<div id="modalPost" class="modal" aria-hidden="true">
+  <div class="modalInner" role="document">
+    <button id="closePost" class="closeX" aria-label="Fechar">✕</button>
+    <div id="postView"></div>
+  </div>
+</div>
+
+<!-- ADMIN PANEL -->
+<div id="adminPanel" class="admin-panel" role="dialog" aria-hidden="true">
+  <div class="admin-sidebar">
+    <h2>Administração</h2>
+    <button class="admin-btn" onclick="adminTab('dashboard')">📊 Dashboard</button>
+    <button class="admin-btn" onclick="adminTab('posts')">🖼 Postagens</button>
+    <button class="admin-btn" onclick="adminTab('users')">👥 Usuários</button>
+    <button class="admin-btn" onclick="adminTab('logs')">📝 Logs</button>
+    <button class="admin-btn" onclick="adminTab('settings')">⚙ Configurações</button>
+    <hr style="border:none;border-top:1px solid rgba(255,255,255,0.03);margin:12px 0">
+    <button class="admin-btn" onclick="closeAdmin()">Fechar painel</button>
+  </div>
+  <div class="admin-content">
+    <section id="admin-dashboard" class="admin-section">
+      <h1>📊 Dashboard</h1>
+      <div style="display:flex;gap:16px;flex-wrap:wrap">
+        <div style="flex:1;min-width:180px" class="card"><h4>Total de postagens</h4><div id="admTotalPosts" style="font-size:28px">0</div></div>
+        <div style="flex:1;min-width:180px" class="card"><h4>Total de usuários</h4><div id="admTotalUsers" style="font-size:28px">0</div></div>
+        <div style="flex:1;min-width:180px" class="card"><h4>Total de arquivos</h4><div id="admTotalFiles" style="font-size:28px">0</div></div>
+        <div style="flex:1;min-width:180px" class="card"><h4>Total de likes</h4><div id="admTotalLikes" style="font-size:28px">0</div></div>
+      </div>
+    </section>
+
+    <section id="admin-posts" class="admin-section" style="display:none;margin-top:12px">
+      <h1>🖼 Gerenciar Postagens</h1>
+      <div id="adminPostsList"></div>
+    </section>
+
+    <section id="admin-users" class="admin-section" style="display:none;margin-top:12px">
+      <h1>👥 Usuários</h1>
+      <div id="adminUsersList"></div>
+    </section>
+
+    <section id="admin-logs" class="admin-section" style="display:none;margin-top:12px">
+      <h1>📝 Logs</h1>
+      <pre id="adminLogs" style="background:rgba(255,255,255,0.02);padding:12px;border-radius:10px;max-height:320px;overflow:auto"></pre>
+    </section>
+
+    <section id="admin-settings" class="admin-section" style="display:none;margin-top:12px">
+      <h1>⚙ Configurações</h1>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn warn" onclick="resetAllData()">Excluir TODOS os dados</button>
+        <button class="btn ghost" onclick="exportAll()">Exportar backup</button>
+      </div>
+    </section>
+  </div>
+</div>
+
+<!-- Footer player -->
+<footer class="footerPlayer" role="contentinfo" aria-label="Player de música de fundo">
+  <div style="display:flex;gap:12px;align-items:center">
+    <button id="btnMusicToggle" class="btn ghost">Tocar música</button>
+    <div class="player-controls">
+      <button id="btnPlay" class="btn">Play</button>
+      <button id="btnMute" class="btn ghost">Mute</button>
+      <label class="small" style="margin-left:6px">Vol</label>
+      <input id="volRange" type="range" min="0" max="1" step="0.01" value="0.6" />
+      <label class="small" style="margin-left:6px">Loop</label>
+      <input id="chkLoop" type="checkbox" />
+    </div>
+  </div>
+  <div class="small">Arquivo: <span id="musicName">sample-sound</span></div>
+</footer>
+
+<audio id="bgAudio" preload="metadata"></audio>
+
+<script>
+/* ============================================================
+   Galeria EEEP — Single HTML Implementation (Admin + Design)
+   Author: Generated by assistant
+   Features: IndexedDB (files/posts/users/comments), login (sha256), admin panel, export/import, music player
+   ============================================================ */
+
+/* ---------------------------
+   IndexedDB helpers
+   --------------------------- */
+const DB_NAME = 'eeep_db_v2';
+const DB_VERSION = 1;
+let dbPromise = null;
+function openDB(){
+  if(dbPromise) return dbPromise;
+  dbPromise = new Promise((resolve,reject)=>{
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = (e) => {
+      const db = e.target.result;
+      if(!db.objectStoreNames.contains('files')){
+        const os = db.createObjectStore('files',{keyPath:'id'});
+        os.createIndex('name','name',{unique:false});
+      }
+      if(!db.objectStoreNames.contains('posts')){
+        const os = db.createObjectStore('posts',{keyPath:'id'});
+        os.createIndex('curso','curso',{unique:false});
+        os.createIndex('ano','ano',{unique:false});
+      }
+      if(!db.objectStoreNames.contains('users')){
+        db.createObjectStore('users',{keyPath:'id'});
+      }
+      if(!db.objectStoreNames.contains('comments')){
+        const os = db.createObjectStore('comments',{keyPath:'id'});
+        os.createIndex('postId','postId',{unique:false});
+      }
+      if(!db.objectStoreNames.contains('logs')){
+        db.createObjectStore('logs',{keyPath:'id'});
+      }
+    };
+    req.onsuccess = ()=> resolve(req.result);
+    req.onerror = ()=> reject(req.error);
+  });
+  return dbPromise;
+}
+async function idbAdd(store, value){
+  const db = await openDB();
+  return new Promise((res,rej)=>{
+    const tx = db.transaction(store,'readwrite');
+    const st = tx.objectStore(store);
+    const r = st.add(value);
+    r.onsuccess = ()=> res(value);
+    r.onerror = ()=> rej(r.error);
+  });
+}
+async function idbPut(store, value){
+  const db = await openDB();
+  return new Promise((res,rej)=>{
+    const tx = db.transaction(store,'readwrite');
+    const st = tx.objectStore(store);
+    const r = st.put(value);
+    r.onsuccess = ()=> res(value);
+    r.onerror = ()=> rej(r.error);
+  });
+}
+async function idbGet(store, key){
+  const db = await openDB();
+  return new Promise((res,rej)=>{
+    const tx = db.transaction(store,'readonly');
+    const st = tx.objectStore(store);
+    const r = st.get(key);
+    r.onsuccess = ()=> res(r.result);
+    r.onerror = ()=> rej(r.error);
+  });
+}
+async function idbGetAll(store){
+  const db = await openDB();
+  return new Promise((res,rej)=>{
+    const tx = db.transaction(store,'readonly');
+    const st = tx.objectStore(store);
+    const r = st.getAll();
+    r.onsuccess = ()=> res(r.result);
+    r.onerror = ()=> rej(r.error);
+  });
+}
+async function idbDelete(store, key){
+  const db = await openDB();
+  return new Promise((res,rej)=>{
+    const tx = db.transaction(store,'readwrite');
+    const st = tx.objectStore(store);
+    const r = st.delete(key);
+    r.onsuccess = ()=> res(true);
+    r.onerror = ()=> rej(r.error);
+  });
+}
+
+/* ---------------------------
+   Utilities
+   --------------------------- */
+function makeId(prefix='id'){ return prefix + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2,8); }
+function bytesToSize(bytes){ if(bytes===0) return '0 B'; const k=1024; const sizes=['B','KB','MB','GB']; const i=Math.floor(Math.log(bytes)/Math.log(k)); return parseFloat((bytes/Math.pow(k,i)).toFixed(2))+' '+sizes[i]; }
+function escapeHtml(s=''){ return String(s).replace(/[&<>"']/g,(m)=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+function debounce(fn, wait=300){ let t; return (...a)=>{ clearTimeout(t); t = setTimeout(()=>fn(...a), wait); }; }
+async function sha256Hex(str){ const enc = new TextEncoder().encode(str); const buf = await crypto.subtle.digest('SHA-256', enc); const arr = Array.from(new Uint8Array(buf)); return arr.map(b=>b.toString(16).padStart(2,'0')).join(''); }
+
+/* ---------------------------
+   App state
+   --------------------------- */
+let currentUser = null; // full user object in memory
+const userKeyLS = 'eeep_current_user';
+
+/* ---------------------------
+   Init app
+   --------------------------- */
+async function initApp(){
+  // theme
+  const t = localStorage.getItem('eeep_theme') || 'dark';
+  document.body.setAttribute('data-theme', t);
+
+  // ensure DB available
+  await openDB();
+
+  // seed admin if none
+  await seedAdminUser();
+
+  // restore current user
+  const uid = localStorage.getItem(userKeyLS);
+  if(uid){
+    const u = await idbGet('users', uid);
+    if(u) currentUser = u;
+  }
+  renderUserArea();
+  await seedExamplesIfEmpty();
+  await renderTabs();
+  await renderGallery();
+  restoreMusicPrefs();
+  checkAdminButton();
+}
+
+/* ---------------------------
+   Auth (register/login)
+   --------------------------- */
+const authNome = document.getElementById('authNome');
+const authIdade = document.getElementById('authIdade');
+const authCargo = document.getElementById('authCargo');
+const authSenha = document.getElementById('authSenha');
+const authFeedback = document.getElementById('authFeedback');
+const modalLogin = document.getElementById('modalLogin');
+
+document.getElementById('btnOpenLogin').addEventListener('click', ()=> openModal(modalLogin));
+document.getElementById('closeLogin').addEventListener('click', ()=> closeModal(modalLogin));
+document.getElementById('btnRegister').addEventListener('click', registerUser);
+document.getElementById('btnLoginModal').addEventListener('click', ()=> loginUser(authNome.value, authSenha.value));
+document.getElementById('btnDemo').addEventListener('click', quickDemoLogin);
+
+async function registerUser(){
+  const nome = authNome.value.trim();
+  const idade = Number(authIdade.value);
+  const cargo = authCargo.value;
+  const senha = authSenha.value;
+  if(!nome || !Number.isFinite(idade) || idade < 6 || senha.length < 6){
+    authFeedback.textContent = 'Preencha nome, idade (≥6) e senha (≥6).';
+    return;
+  }
+  const pwdHash = await sha256Hex(senha);
+  const id = makeId('user');
+  // default role: 'user'. If cargo Professor, role 'professor'. Admin created only in seed.
+  const role = (cargo === 'Professor') ? 'professor' : 'user';
+  const userObj = { id, nome, idade, cargo, pwdHash, role, createdAt: new Date().toISOString() };
+  try{
+    await idbAdd('users', userObj);
+    authFeedback.textContent = 'Usuário criado. Fazendo login...';
+    await loginUser(nome, senha);
+  }catch(e){
+    authFeedback.textContent = 'Erro ao criar usuário: ' + e.message;
+  }
+}
+
+async function loginUser(nomeInput, senhaInput){
+  const all = await idbGetAll('users');
+  const user = all.find(u => u.nome === nomeInput);
+  if(!user){
+    authFeedback.textContent = 'Usuário não encontrado.';
+    return;
+  }
+  const hash = await sha256Hex(senhaInput);
+  if(hash !== user.pwdHash){
+    authFeedback.textContent = 'Senha incorreta.';
+    return;
+  }
+  currentUser = user;
+  localStorage.setItem(userKeyLS, user.id);
+  authFeedback.textContent = 'Logado.';
+  closeModal(modalLogin);
+  renderUserArea();
+  await renderTabs();
+  await renderGallery();
+  checkAdminButton();
+}
+
+function logout(){
+  localStorage.removeItem(userKeyLS);
+  currentUser = null;
+  renderUserArea();
+  renderTabs();
+  renderGallery();
+  checkAdminButton();
+}
+function renderUserArea(){
+  const userArea = document.getElementById('userArea');
+  if(currentUser){
+    userArea.innerHTML = `<strong>${escapeHtml(currentUser.nome)}</strong> • ${escapeHtml(currentUser.cargo)} <button id="btnLogoutMini" class="btn ghost small" style="margin-left:8px">Sair</button>`;
+    document.getElementById('btnLogoutMini').addEventListener('click', logout);
+  }else{
+    userArea.innerHTML = `Não logado • <span class="small muted">crie uma conta</span>`;
+  }
+}
+
+/* ---------------------------
+   Seed admin user (if not exists)
+   --------------------------- */
+async function seedAdminUser(){
+  const users = await idbGetAll('users');
+  if(users && users.find(u => u.role === 'admin')) return;
+  const adminId = makeId('user');
+  const pwd = 'admin123';
+  const pwdHash = await sha256Hex(pwd);
+  const admin = { id: adminId, nome: 'admin', idade: 30, cargo: 'Administrador', pwdHash, role: 'admin', createdAt: new Date().toISOString() };
+  try{ await idbAdd('users', admin); console.info('Usuário admin criado: admin / admin123 (local demo only)'); }
+  catch(e){ /* ignore if exists */ }
+}
+
+/* ---------------------------
+   Tabs & filters
+   --------------------------- */
+const tabsDef = [
+  {id:'todos', label:'Todos'},
+  {id:'adm', label:'Administração'},
+  {id:'info', label:'Informática'},
+  {id:'enf', label:'Enfermagem'},
+  {id:'ds', label:'Desenvolvimento de Sistemas'},
+  {id:'coord', label:'Coordenação', restricted:true}
+];
+let activeTab = 'todos';
+async function renderTabs(){
+  const container = document.getElementById('tabs');
+  container.innerHTML = '';
+  tabsDef.forEach(t=>{
+    if(t.restricted && (!currentUser || currentUser.role !== 'professor' && currentUser.role !== 'admin')) return;
+    const el = document.createElement('div');
+    el.className = 'tab' + (t.id===activeTab ? ' active' : '');
+    el.role = 'tab';
+    el.tabIndex = 0;
+    el.textContent = t.label;
+    el.onclick = ()=>{ activeTab = t.id; renderTabs(); renderGallery(); };
+    container.appendChild(el);
+  });
+}
+
+/* ---------------------------
+   Files & posts storage flows
+   --------------------------- */
+async function addFile(blob, name, mime){
+  const id = makeId('file');
+  const rec = { id, name, mime, size: blob.size, blob, createdAt: new Date().toISOString() };
+  await idbAdd('files', rec);
+  return { id, name, mime, size: blob.size };
+}
+async function getFile(fileId){ return await idbGet('files', fileId); }
+async function addPostRecord(post){
+  post.id = makeId('post');
+  post.createdAt = new Date().toISOString();
+  post.likes = post.likes || [];
+  await idbAdd('posts', post);
+  await logAction(`Post created: ${post.id} by ${post.autor?.nome}`);
+  return post;
+}
+async function updatePostRecord(post){
+  await idbPut('posts', post);
+  await logAction(`Post updated: ${post.id}`);
+  return post;
+}
+async function removePostRecord(postId){
+  const post = await idbGet('posts', postId);
+  if(!post) return;
+  if(post.fileId) await idbDelete('files', post.fileId);
+  await idbDelete('posts', postId);
+  await logAction(`Post removed: ${postId}`);
+}
+
+/* ---------------------------
+   Upload UI interactions
+   --------------------------- */
+const dropArea = document.getElementById('dropArea');
+const fileInput = document.getElementById('fileInput');
+const preview = document.getElementById('preview');
+const btnUpload = document.getElementById('btnUpload');
+const btnClear = document.getElementById('btnClear');
+let stagedFile = null;
+
+dropArea.addEventListener('click', ()=> fileInput.click());
+dropArea.addEventListener('dragover', (e)=>{ e.preventDefault(); dropArea.style.borderColor = 'var(--accent)'; });
+dropArea.addEventListener('dragleave', ()=>{ dropArea.style.borderColor = ''; });
+dropArea.addEventListener('drop', (e)=>{ e.preventDefault(); dropArea.style.borderColor = ''; const f = e.dataTransfer.files[0]; handleStagedFile(f); });
+fileInput.addEventListener('change', (e)=> handleStagedFile(e.target.files[0]));
+btnClear.addEventListener('click', ()=> { stagedFile = null; preview.innerHTML=''; fileInput.value=''; });
+
+function handleStagedFile(f){
+  if(!f) return;
+  if(f.type.startsWith('image/') && f.size > 10*1024*1024) return alert('Imagem > 10MB não permitida.');
+  if(f.type.startsWith('video/') && f.size > 50*1024*1024) return alert('Vídeo > 50MB não permitido.');
+  if(f.type === 'application/pdf' && f.size > 20*1024*1024) return alert('PDF > 20MB não permitido.');
+  stagedFile = f;
+  if(f.type.startsWith('image/')){
+    const url = URL.createObjectURL(f);
+    preview.innerHTML = `<img src="${url}" alt="${escapeHtml(f.name)}" style="max-width:100%;border-radius:8px" /> <div class="small muted">${escapeHtml(f.name)} • ${bytesToSize(f.size)}</div>`;
+  } else if(f.type.startsWith('video/')){
+    const url = URL.createObjectURL(f);
+    preview.innerHTML = `<video src="${url}" controls style="max-width:100%;border-radius:8px"></video><div class="small muted">${escapeHtml(f.name)} • ${bytesToSize(f.size)}</div>`;
+  } else {
+    preview.innerHTML = `<div class="small muted">PDF: ${escapeHtml(f.name)} • ${bytesToSize(f.size)}</div>`;
+  }
+}
+
+btnUpload.addEventListener('click', async ()=>{
+  if(!currentUser) return alert('Faça login para enviar.');
+  const curso = (document.getElementById('inputCurso').value || '').trim();
+  const tipoEvento = document.getElementById('selectTipo').value;
+  const ano = Number(document.getElementById('inputAno').value) || new Date().getFullYear();
+  const descricao = (document.getElementById('inputDesc').value || '').trim();
+  if(!stagedFile) return alert('Selecione um arquivo para upload.');
+  if((curso.toLowerCase() === 'coordenação' || curso.toLowerCase() === 'coord') && currentUser.role !== 'professor' && currentUser.role !== 'admin') return alert('Apenas Professores ou Admin podem postar na Coordenação.');
+  const fileBlob = stagedFile.slice(0, stagedFile.size, stagedFile.type);
+  const added = await addFile(fileBlob, stagedFile.name, stagedFile.type);
+  const post = {
+    title: stagedFile.name,
+    descricao: descricao || '(sem descrição)',
+    curso: curso || 'Geral',
+    tipoEvento,
+    ano,
+    fileId: added.id,
+    autor: { id: currentUser.id, nome: currentUser.nome, idade: currentUser.idade, cargo: currentUser.cargo }
+  };
+  await addPostRecord(post);
+  stagedFile = null; preview.innerHTML=''; fileInput.value='';
+  await renderGallery();
+});
+
+/* ---------------------------
+   Gallery render
+   --------------------------- */
+const gallery = document.getElementById('gallery');
+const noResults = document.getElementById('noResults');
+
+async function renderGallery(){
+  const all = await idbGetAll('posts');
+  let filtered = all.filter(p => activeTab === 'todos' || (activeTab === 'coord' ? p.curso.toLowerCase().includes('coord') : p.curso.toLowerCase().includes(mapTabToCourse(activeTab))));
+  const q = (document.getElementById('searchInput').value || '').toLowerCase();
+  if(q) filtered = filtered.filter(p => (p.descricao+ ' ' + p.curso + ' ' + p.tipoEvento + ' ' + p.autor.nome).toLowerCase().includes(q));
+  filtered.sort((a,b)=> new Date(b.createdAt) - new Date(a.createdAt));
+  gallery.innerHTML = '';
+  if(filtered.length === 0){ noResults.style.display = 'block'; return; } else noResults.style.display = 'none';
+  updateFilterOptions(all);
+  for(const post of filtered){
+    const fileRec = await idbGet('files', post.fileId);
+    const card = document.createElement('article'); card.className = 'card'; card.setAttribute('role','listitem');
+
+    const media = document.createElement('div'); media.className = 'media';
+    if(fileRec && fileRec.mime && fileRec.mime.startsWith('image/')){
+      const img = document.createElement('img'); img.src = URL.createObjectURL(fileRec.blob); img.alt = post.title; img.style.width='100%'; img.style.height='100%'; img.style.objectFit='cover';
+      media.appendChild(img);
+    } else if(fileRec && fileRec.mime && fileRec.mime.startsWith('video/')){
+      const v = document.createElement('video'); v.src = URL.createObjectURL(fileRec.blob); v.muted = true; v.playsInline = true; v.style.width='100%'; v.style.height='100%'; v.style.objectFit='cover';
+      v.onmouseenter = ()=> v.play(); v.onmouseleave = ()=> v.pause();
+      media.appendChild(v);
+    } else {
+      media.innerHTML = `<div style="text-align:center;"><div style="font-size:36px">📄</div><div class="small muted">${escapeHtml(fileRec?.name || 'Arquivo')}</div></div>`;
+    }
+
+    const title = document.createElement('div'); title.innerHTML = `<strong>${escapeHtml(post.tipoEvento)}</strong><div class="small muted">${escapeHtml(post.curso)} • ${escapeHtml(post.autor?.nome)}</div>`;
+    const desc = document.createElement('div'); desc.className='small muted'; desc.textContent = post.descricao.length>180 ? post.descricao.slice(0,180)+'…' : post.descricao;
+    const meta = document.createElement('div'); meta.className='metaRow';
+    meta.innerHTML = `<div class="small muted">${new Date(post.createdAt).toLocaleString()}</div><div class="small muted">${post.likes?.length||0} ♥</div>`;
+
+    const actions = document.createElement('div'); actions.className='actions';
+    const likeBtn = document.createElement('button'); likeBtn.className='btn ghost small'; likeBtn.innerHTML = `♥ ${post.likes?.length||0}`;
+    if(currentUser && post.likes && post.likes.includes(currentUser.id)) likeBtn.classList.add('likeOn');
+    likeBtn.onclick = async (e)=>{
+      e.stopPropagation();
+      if(!currentUser){ alert('Faça login para curtir.'); return; }
+      likeBtn.disabled = true; setTimeout(()=> likeBtn.disabled = false, 350);
+      post.likes = post.likes || [];
+      if(post.likes.includes(currentUser.id)) post.likes = post.likes.filter(u=>u!==currentUser.id);
+      else post.likes.push(currentUser.id);
+      await updatePostRecord(post);
+      await renderGallery();
+    };
+
+    const viewBtn = document.createElement('button'); viewBtn.className='btn ghost small'; viewBtn.textContent='Visualizar'; viewBtn.onclick = (e)=>{ e.stopPropagation(); openPostModal(post.id); };
+    const downloadBtn = document.createElement('button'); downloadBtn.className='btn small'; downloadBtn.textContent = 'Baixar';
+    downloadBtn.onclick = async (e) => {
+      e.stopPropagation();
+      const file = await idbGet('files', post.fileId);
+      if(!file){ alert('Arquivo não encontrado.'); return; }
+      const url = URL.createObjectURL(file.blob);
+      const a = document.createElement('a'); a.href = url; a.download = post.title || file.name || 'download'; document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(()=> URL.revokeObjectURL(url), 1000);
+    };
+
+    const editBtn = document.createElement('button'); editBtn.className='btn ghost small'; editBtn.textContent='Editar';
+    editBtn.onclick = (e)=> { e.stopPropagation(); openPostModal(post.id, true); };
+
+    const removeBtn = document.createElement('button'); removeBtn.className='btn warn small'; removeBtn.textContent='Remover';
+    removeBtn.onclick = async (e)=> {
+      e.stopPropagation();
+      if(!currentUser) return alert('Faça login para remover.');
+      if(currentUser.id !== post.autor.id && currentUser.role !== 'admin' && currentUser.role !== 'professor') return alert('Apenas autor, Professor ou Admin pode remover.');
+      if(!confirm('Remover postagem? Isso apagará o arquivo também.')) return;
+      await removePostRecord(post.id);
+      await renderGallery();
+    };
+
+    actions.appendChild(likeBtn); actions.appendChild(viewBtn); actions.appendChild(downloadBtn); actions.appendChild(editBtn); actions.appendChild(removeBtn);
+
+    card.appendChild(media); card.appendChild(title); card.appendChild(desc); card.appendChild(meta); card.appendChild(actions);
+    gallery.appendChild(card);
+  }
+}
+
+/* ---------------------------
+   Post modal (view + edit + comments)
+   --------------------------- */
+const modalPost = document.getElementById('modalPost');
+const postView = document.getElementById('postView');
+document.getElementById('closePost').addEventListener('click', ()=> closeModal(modalPost));
+
+async function openPostModal(postId, editMode=false){
+  const post = await idbGet('posts', postId);
+  if(!post) return alert('Post não encontrado.');
+  const file = await idbGet('files', post.fileId);
+  postView.innerHTML = '';
+
+  if(!editMode){
+    const mediaWrapper = document.createElement('div'); mediaWrapper.style.marginBottom='12px';
+    if(file && file.mime && file.mime.startsWith('image/')){
+      const img = document.createElement('img'); img.src = URL.createObjectURL(file.blob); img.alt = post.title; img.style.maxWidth='100%'; img.style.borderRadius='8px'; mediaWrapper.appendChild(img);
+    } else if(file && file.mime && file.mime.startsWith('video/')){
+      const vid = document.createElement('video'); vid.src = URL.createObjectURL(file.blob); vid.controls = true; vid.style.maxWidth='100%'; mediaWrapper.appendChild(vid);
+    } else {
+      mediaWrapper.innerHTML = `<div style="padding:18px;border-radius:8px;background:rgba(255,255,255,0.02);text-align:center">PDF: <a href="${URL.createObjectURL(file.blob)}" target="_blank">${escapeHtml(file.name)}</a></div>`;
+    }
+
+    const meta = document.createElement('div');
+    meta.innerHTML = `<h3>${escapeHtml(post.tipoEvento)}</h3><div class="small muted">${escapeHtml(post.curso)} • ${post.ano} • por ${escapeHtml(post.autor.nome)}</div><p style="margin-top:8px">${escapeHtml(post.descricao)}</p>`;
+
+    const btns = document.createElement('div'); btns.style.display='flex'; btns.style.gap='8px'; btns.style.marginTop='10px';
+    const downloadBtn = document.createElement('button'); downloadBtn.className='btn'; downloadBtn.textContent='Baixar arquivo';
+    downloadBtn.onclick = ()=> {
+      const url = URL.createObjectURL(file.blob);
+      const a = document.createElement('a'); a.href = url; a.download = post.title || file.name; a.click(); a.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+    };
+
+    const likeBtn = document.createElement('button'); likeBtn.className='btn ghost'; likeBtn.textContent = `♥ ${post.likes?.length||0}`;
+    likeBtn.onclick = async ()=> {
+      if(!currentUser) return alert('Faça login para curtir.');
+      post.likes = post.likes || [];
+      if(post.likes.includes(currentUser.id)) post.likes = post.likes.filter(x=>x!==currentUser.id);
+      else post.likes.push(currentUser.id);
+      await updatePostRecord(post);
+      openPostModal(postId);
+      renderGallery();
+    };
+    btns.appendChild(downloadBtn); btns.appendChild(likeBtn);
+
+    postView.appendChild(mediaWrapper); postView.appendChild(meta); postView.appendChild(btns);
+
+    // Comments area
+    const commentSection = document.createElement('div'); commentSection.style.marginTop='14px';
+    commentSection.innerHTML = `<h4>Comentários</h4>`;
+    const commentForm = document.createElement('div');
+    commentForm.innerHTML = `<textarea id="newCommentText" rows="3" class="input" placeholder="Escreva seu comentário"></textarea>
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <button id="addCommentBtn" class="btn">Comentar</button>
+        <button id="clearComments" class="btn ghost">Limpar meus comentários</button>
+      </div>`;
+    commentSection.appendChild(commentForm);
+    const listWrap = document.createElement('div'); listWrap.className = 'commentList'; commentSection.appendChild(listWrap);
+    postView.appendChild(commentSection);
+
+    const loadAndRenderComments = async ()=>{
+      listWrap.innerHTML = '';
+      const all = await idbGetAll('comments');
+      const postComments = all.filter(c => c.postId === postId).sort((a,b)=> new Date(b.createdAt) - new Date(a.createdAt));
+      for(const c of postComments){
+        // show everyone comments, but allow edit/delete only for author or admin
+        const el = document.createElement('div'); el.className = 'comment';
+        el.innerHTML = `<div style="display:flex;gap:8px;align-items:flex-start"><div class="avatar">${escapeHtml((c.authorInitials||c.authorName[0]||'U'))}</div>
+          <div style="flex:1">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <div><strong>${escapeHtml(c.authorName)}</strong> <div class="commentMeta small muted">${new Date(c.createdAt).toLocaleString()}</div></div>
+              <div></div>
+            </div>
+            <div style="margin-top:8px">${escapeHtml(c.text)}</div>
+          </div></div>`;
+        const canModify = currentUser && (currentUser.id === c.userId || currentUser.role === 'admin');
+        if(canModify){
+          const controls = document.createElement('div'); controls.style.marginTop = '8px'; controls.style.display='flex'; controls.style.gap='8px';
+          const edit = document.createElement('button'); edit.className='btn ghost small'; edit.textContent='Editar';
+          const del = document.createElement('button'); del.className='btn warn small'; del.textContent='Excluir';
+          edit.onclick = ()=> {
+            const ta = document.createElement('textarea'); ta.className='input'; ta.value = c.text;
+            el.querySelector('div[style*="flex:1"]').appendChild(ta);
+            edit.style.display='none';
+            const save = document.createElement('button'); save.className='btn small'; save.textContent='Salvar';
+            save.onclick = async ()=>{
+              c.text = ta.value;
+              await idbPut('comments', c);
+              await loadAndRenderComments();
+            };
+            controls.appendChild(save);
+          };
+          del.onclick = async ()=>{ if(confirm('Remover comentário?')){ await idbDelete('comments', c.id); await loadAndRenderComments(); } };
+          controls.appendChild(edit); controls.appendChild(del);
+          el.appendChild(controls);
+        }
+        listWrap.appendChild(el);
+      }
+    };
+
+    document.getElementById('addCommentBtn').addEventListener('click', async ()=>{
+      if(!currentUser) return alert('Faça login para comentar.');
+      const txt = document.getElementById('newCommentText').value.trim();
+      if(!txt) return;
+      const comm = { id: makeId('c'), postId, userId: currentUser.id, authorName: currentUser.nome, authorInitials: (currentUser.nome||'').split(' ').map(x=>x[0]).slice(0,2).join('').toUpperCase(), text: txt, createdAt: new Date().toISOString() };
+      await idbAdd('comments', comm);
+      document.getElementById('newCommentText').value = '';
+      await loadAndRenderComments();
+    });
+
+    document.getElementById('clearComments').addEventListener('click', async ()=>{
+      if(!currentUser) return;
+      if(!confirm('Remover todos os seus comentários neste post?')) return;
+      const allc = await idbGetAll('comments');
+      for(const c of allc.filter(x=>x.postId===postId && x.userId===currentUser.id)) await idbDelete('comments', c.id);
+      await loadAndRenderComments();
+    });
+
+    await loadAndRenderComments();
+
+  } else {
+    // Edit mode
+    const form = document.createElement('div');
+    form.innerHTML = `
+      <label class="small">Título/nome do arquivo</label>
+      <input id="editTitle" class="input" value="${escapeHtml(post.title)}" />
+      <label class="small">Descrição</label>
+      <textarea id="editDesc" class="input" rows="4">${escapeHtml(post.descricao)}</textarea>
+      <label class="small">Curso</label>
+      <input id="editCurso" class="input" value="${escapeHtml(post.curso)}" />
+      <label class="small">Tipo de evento</label>
+      <input id="editTipo" class="input" value="${escapeHtml(post.tipoEvento)}" />
+      <label class="small">Ano</label>
+      <input id="editAno" class="input" type="number" value="${escapeHtml(post.ano)}" />
+      <label class="small">Substituir arquivo (opcional)</label>
+      <input id="editFileInput" type="file" class="input" accept="image/*,video/*,application/pdf" />
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <button id="saveEdit" class="btn">Salvar</button>
+        <button id="cancelEdit" class="btn ghost">Cancelar</button>
+      </div>
+      <div id="editFeedback" class="small muted" style="margin-top:8px"></div>
+    `;
+    postView.appendChild(form);
+    document.getElementById('cancelEdit').addEventListener('click', ()=> openPostModal(postId,false));
+    document.getElementById('saveEdit').addEventListener('click', async ()=>{
+      if(!currentUser) return alert('Faça login para editar.');
+      if(currentUser.id !== post.autor.id && currentUser.role !== 'admin' && currentUser.role !== 'professor') return alert('Somente autor, Professor ou Admin pode editar.');
+      const t = document.getElementById('editTitle').value.trim();
+      const d = document.getElementById('editDesc').value.trim();
+      const c = document.getElementById('editCurso').value.trim();
+      const tipo = document.getElementById('editTipo').value.trim();
+      const ano = Number(document.getElementById('editAno').value) || post.ano;
+      post.title = t || post.title;
+      post.descricao = d || post.descricao;
+      post.curso = c || post.curso;
+      post.tipoEvento = tipo || post.tipoEvento;
+      post.ano = ano;
+      const fIn = document.getElementById('editFileInput');
+      if(fIn.files && fIn.files[0]){
+        const f = fIn.files[0];
+        if(f.size > 100*1024*1024) return alert('Arquivo muito grande.');
+        await idbDelete('files', post.fileId);
+        const added = await addFile(f.slice(0,f.size,f.type), f.name, f.type);
+        post.fileId = added.id;
+        post.title = added.name;
+      }
+      await updatePostRecord(post);
+      openPostModal(post.id,false);
+      await renderGallery();
+    });
+  }
+
+  openModal(modalPost);
+}
+
+/* ---------------------------
+   Export / Import (bundle includes comments)
+   --------------------------- */
+document.getElementById('btnExport').addEventListener('click', async ()=>{
+  await exportAll();
+});
+async function exportAll(){
+  const posts = await idbGetAll('posts');
+  const files = await idbGetAll('files');
+  const comments = await idbGetAll('comments');
+  const users = await idbGetAll('users');
+  const filesWithBase64 = [];
+  for(const f of files){
+    const base64 = await blobToBase64(f.blob);
+    filesWithBase64.push({ id:f.id, name:f.name, mime:f.mime, size:f.size, base64 });
+  }
+  const bundle = { posts, files: filesWithBase64, comments, users, exportedAt: new Date().toISOString() };
+  const dataStr = JSON.stringify(bundle);
+  const blob = new Blob([dataStr], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href = url; a.download = `eeep_export_${Date.now()}.json`; a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
+document.getElementById('btnImport').addEventListener('click', ()=> document.getElementById('importFile').click());
+document.getElementById('importFile').addEventListener('change', async (e)=>{
+  const f = e.target.files[0];
+  if(!f) return;
+  const txt = await f.text();
+  try{
+    const bundle = JSON.parse(txt);
+    if(!bundle.posts || !bundle.files) throw new Error('Arquivo inválido');
+    const idMap = {};
+    for(const fin of bundle.files){
+      const blob = base64ToBlob(fin.base64, fin.mime);
+      const newId = makeId('file');
+      idMap[fin.id] = newId;
+      const rec = { id:newId, name: fin.name, mime: fin.mime, size: fin.size, blob };
+      await idbAdd('files', rec);
+    }
+    for(const p of bundle.posts){
+      const newPost = { ...p };
+      newPost.id = makeId('post');
+      if(p.fileId && idMap[p.fileId]) newPost.fileId = idMap[p.fileId];
+      await idbAdd('posts', newPost);
+    }
+    if(bundle.comments){
+      for(const c of bundle.comments){
+        const newC = { ...c }; newC.id = makeId('c');
+        await idbAdd('comments', newC);
+      }
+    }
+    if(bundle.users){
+      for(const u of bundle.users){
+        // try to add users but avoid id collisions
+        try{ await idbAdd('users', u); }catch(e){}
+      }
+    }
+    alert('Import concluído.');
+    await renderTabs(); await renderGallery();
+  }catch(err){
+    alert('Erro ao importar: '+err.message);
+  }
+});
+
+function blobToBase64(blob){ return new Promise((res)=>{ const fr = new FileReader(); fr.onload = ()=> res(fr.result.split(',')[1]); fr.readAsDataURL(blob); }); }
+function base64ToBlob(b64, mime='application/octet-stream'){ const byteChars = atob(b64); const byteNumbers = new Array(byteChars.length); for(let i=0;i<byteChars.length;i++) byteNumbers[i]=byteChars.charCodeAt(i); const byteArray = new Uint8Array(byteNumbers); return new Blob([byteArray],{type:mime}); }
+
+/* ---------------------------
+   Music player
+   --------------------------- */
+const bgAudio = document.getElementById('bgAudio');
+const btnMusicToggle = document.getElementById('btnMusicToggle');
+const btnPlay = document.getElementById('btnPlay');
+const btnMute = document.getElementById('btnMute');
+const volRange = document.getElementById('volRange');
+const chkLoop = document.getElementById('chkLoop');
+const musicName = document.getElementById('musicName');
+
+const sampleWavB64 = "UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=";
+async function restoreMusicPrefs(){
+  const vol = Number(localStorage.getItem('eeep_music_volume') || 0.6);
+  const muted = JSON.parse(localStorage.getItem('eeep_music_muted') || 'false');
+  const loop = JSON.parse(localStorage.getItem('eeep_music_loop') || 'false');
+  const playing = JSON.parse(localStorage.getItem('eeep_music_playing') || 'false');
+  volRange.value = vol;
+  bgAudio.volume = vol;
+  bgAudio.muted = muted;
+  btnMute.textContent = muted ? 'Unmute' : 'Mute';
+  chkLoop.checked = loop;
+  bgAudio.loop = loop;
+  const wavBlob = base64ToBlob(sampleWavB64, 'audio/wav');
+  bgAudio.src = URL.createObjectURL(wavBlob);
+  bgAudio.load();
+  musicName.textContent = 'sample-sound';
+  if(playing){
+    try{ await bgAudio.play(); btnPlay.textContent='Pause'; }catch(e){ btnPlay.textContent='Play'; }
+  } else { btnPlay.textContent='Play'; }
+}
+btnMusicToggle.addEventListener('click', async ()=>{
+  try{ await bgAudio.play(); localStorage.setItem('eeep_music_playing','true'); btnPlay.textContent='Pause'; }catch(e){ alert('Autoplay bloqueado. Clique Play.'); }
+});
+btnPlay.addEventListener('click', async ()=>{
+  if(bgAudio.paused){ try{ await bgAudio.play(); btnPlay.textContent='Pause'; localStorage.setItem('eeep_music_playing','true'); }catch(e){ alert('Não foi possível reproduzir. Clique em Tocar Música primeiro.'); } }
+  else { bgAudio.pause(); btnPlay.textContent='Play'; localStorage.setItem('eeep_music_playing','false'); }
+});
+btnMute.addEventListener('click', ()=>{ bgAudio.muted = !bgAudio.muted; btnMute.textContent = bgAudio.muted ? 'Unmute' : 'Mute'; localStorage.setItem('eeep_music_muted', JSON.stringify(bgAudio.muted)); });
+volRange.addEventListener('input', ()=>{ const v = Number(volRange.value); bgAudio.volume = v; localStorage.setItem('eeep_music_volume', v); });
+chkLoop.addEventListener('change', ()=>{ bgAudio.loop = chkLoop.checked; localStorage.setItem('eeep_music_loop', JSON.stringify(chkLoop.checked)); });
+
+/* ---------------------------
+   Modal helpers
+   --------------------------- */
+function openModal(modalEl){ modalEl.style.display = 'flex'; modalEl.setAttribute('aria-hidden','false'); }
+function closeModal(modalEl){ modalEl.style.display = 'none'; modalEl.setAttribute('aria-hidden','true'); }
+document.addEventListener('keydown', (e)=>{ if(e.key==='Escape'){ closeModal(modalLogin); closeModal(modalPost); closeAdmin(); } });
+
+/* ---------------------------
+   Export helpers & debug
+   --------------------------- */
+document.getElementById('btnShowStorage').addEventListener('click', async ()=>{
+  const users = await idbGetAll('users');
+  const posts = await idbGetAll('posts');
+  const files = await idbGetAll('files');
+  const comments = await idbGetAll('comments');
+  alert(`users: ${users.length}\nposts: ${posts.length}\nfiles: ${files.length}\ncomments: ${comments.length}\n\nlocalStorage keys:\n${Object.keys(localStorage).join(', ')}`);
+});
+document.getElementById('btnClearStorage').addEventListener('click', async ()=>{
+  if(!confirm('Limpar todo IndexedDB (arquivos/posts/users/comments) e localStorage?')) return;
+  localStorage.clear();
+  const req = indexedDB.deleteDatabase(DB_NAME);
+  req.onsuccess = ()=> { alert('Limpo! Recarregue a página.'); location.reload(); };
+  req.onerror = ()=> alert('Erro ao limpar DB.');
+});
+
+/* ---------------------------
+   Seed example posts if empty
+   --------------------------- */
+async function seedExamplesIfEmpty(){
+  const posts = await idbGetAll('posts');
+  if(posts.length>0) return;
+  // demo user (professor)
+  const demoUser = { id: 'demo_prof_1', nome:'Prof. Demo', idade:45, cargo:'Professor', pwdHash: await sha256Hex('demo123'), role:'professor' };
+  try{ await idbAdd('users', demoUser); }catch(e){}
+  // image svg
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='800' height='450'><rect width='100%' height='100%' fill='#0f9d58'/><text x='50%' y='50%' dominant-baseline='middle' text-anchor='middle' font-size='48' fill='white' font-family='Inter, sans-serif'>Imagem Exemplo</text></svg>`;
+  const imgBlob = new Blob([svg], { type: 'image/svg+xml' });
+  const addedImg = await addFile(imgBlob, 'exemplo-imagem.svg', 'image/svg+xml');
+  // pdf
+  const pdfBlob = new Blob(['%PDF-1.1\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 144] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n4 0 obj\n<< /Length 55 >>\nstream\nBT /F1 12 Tf 72 72 Td (Documento Exemplo) Tj ET\nendstream\nendobj\n5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\nxref\n0 6\n0000000000 65535 f \n0000000010 00000 n \n0000000060 00000 n \n0000000111 00000 n \n0000000274 00000 n \n0000000380 00000 n \ntrailer\n<< /Root 1 0 R >>\nstartxref\n480\n%%EOF'], { type: 'application/pdf' });
+  const addedPdf = await addFile(pdfBlob, 'exemplo.pdf', 'application/pdf');
+  // small sample video (if supported)
+  let addedVideo;
+  try{
+    const webmBlob = await generateSampleWebM();
+    addedVideo = await addFile(webmBlob, 'exemplo-video.webm', 'video/webm');
+  }catch(e){
+    addedVideo = addedImg;
+  }
+  // posts
+  const postImg = { title:'Projeto imagem', descricao:'Exemplo de projeto com imagem.', curso:'Informática', tipoEvento:'Feira', ano:2025, fileId: addedImg.id, autor: demoUser, likes:[] };
+  const postPdf = { title:'Relatório PDF', descricao:'Exemplo de documento em PDF.', curso:'Coordenação', tipoEvento:'Reunião', ano:2024, fileId: addedPdf.id, autor: demoUser, likes:[] };
+  const postVid = { title:'Vídeo demonstrativo', descricao:'Pequeno vídeo gerado dinamicamente.', curso:'Desenvolvimento de Sistemas', tipoEvento:'Apresentação', ano:2025, fileId: addedVideo.id, autor: demoUser, likes:[] };
+  await addPostRecord(postImg);
+  await addPostRecord(postPdf);
+  await addPostRecord(postVid);
+}
+
+/* create sample webm */
+async function generateSampleWebM(){
+  return new Promise((resolve, reject)=>{
+    try{
+      const w = 360, h = 200;
+      const canvas = Object.assign(document.createElement('canvas'), { width:w, height:h });
+      const ctx = canvas.getContext('2d');
+      const stream = canvas.captureStream(20);
+      const chunks = [];
+      const rec = new MediaRecorder(stream, { mimeType: 'video/webm; codecs=vp8' });
+      rec.ondataavailable = (e)=> { if(e.data && e.data.size) chunks.push(e.data); };
+      rec.onstop = ()=> resolve(new Blob(chunks, { type: 'video/webm' }));
+      rec.onerror = (e)=> reject(e);
+      rec.start();
+      let t = 0; const frames = 30;
+      const iv = setInterval(()=>{
+        ctx.fillStyle = '#0f9d58'; ctx.fillRect(0,0,w,h);
+        ctx.fillStyle = '#022812'; ctx.fillRect(10,10,w-20,h-20);
+        ctx.fillStyle = '#fff'; ctx.font = '18px Inter, Arial';
+        ctx.fillText('Demo vídeo', 30, 90); ctx.fillText(`frame ${t+1}/${frames}`, 30, 120);
+        t++; if(t>=frames){ clearInterval(iv); setTimeout(()=> rec.stop(), 200); }
+      }, 50);
+      setTimeout(()=>{ if(rec.state==='recording') rec.stop(); }, 6000);
+    }catch(err){ reject(err); }
+  });
+}
+
+/* ---------------------------
+   Filters update
+   --------------------------- */
+async function updateFilterOptions(allPosts){
+  allPosts = allPosts || await idbGetAll('posts');
+  const tipos = Array.from(new Set(allPosts.map(p => p.tipoEvento))).filter(Boolean).sort();
+  const anos = Array.from(new Set(allPosts.map(p => String(p.ano)))).filter(Boolean).sort().reverse();
+  const selTipo = document.getElementById('filterTipo');
+  const selAno = document.getElementById('filterAno');
+  const curTipo = selTipo.value;
+  selTipo.innerHTML = '<option value="">Todos os tipos</option>';
+  tipos.forEach(t=>{ const o = document.createElement('option'); o.value = t; o.textContent = t; selTipo.appendChild(o); });
+  if(tipos.includes(curTipo)) selTipo.value = curTipo;
+  const curAno = selAno.value;
+  selAno.innerHTML = '<option value="">Todos os anos</option>';
+  anos.forEach(a=>{ const o = document.createElement('option'); o.value = a; o.textContent = a; selAno.appendChild(o); });
+  if(anos.includes(curAno)) selAno.value = curAno;
+}
+document.getElementById('searchInput').addEventListener('input', debounce(()=> renderGallery(), 250));
+document.getElementById('filterTipo').addEventListener('change', ()=> renderGallery());
+document.getElementById('filterAno').addEventListener('change', ()=> renderGallery());
+
+/* ---------------------------
+   Map tab to course substring
+   --------------------------- */
+function mapTabToCourse(tabId){
+  if(tabId==='adm') return 'administração';
+  if(tabId==='info') return 'informática';
+  if(tabId==='enf') return 'enfermagem';
+  if(tabId==='ds') return 'desenvolvimento';
+  return '';
+}
+
+/* ---------------------------
+   Quick demo login (guest)
+   --------------------------- */
+async function quickDemoLogin(){
+  let u = await idbGet('users','demo_user');
+  if(!u){
+    const demo = { id:'demo_user', nome:'Usuario Demo', idade:20, cargo:'Espectador', pwdHash: await sha256Hex('demo'), role:'user' };
+    try{ await idbAdd('users', demo); }catch(e){}
+    u = demo;
+  }
+  currentUser = u; localStorage.setItem(userKeyLS, u.id);
+  renderUserArea(); renderTabs(); renderGallery(); checkAdminButton();
+}
+
+/* ---------------------------
+   Logging (admin)
+   --------------------------- */
+async function logAction(text){
+  try{
+    const rec = { id: makeId('log'), text, when: new Date().toISOString() };
+    await idbAdd('logs', rec);
+  }catch(e){}
+}
+
+/* ---------------------------
+   Admin panel features
+   --------------------------- */
+const adminPanel = document.getElementById('adminPanel');
+function isAdmin(){ return currentUser && currentUser.role === 'admin'; }
+function checkAdminButton(){ document.getElementById('btnAdminOpen').style.display = isAdmin() ? 'inline-block' : 'none'; }
+function openAdmin(){ if(!isAdmin()) return alert('Apenas admin pode acessar este painel.'); adminPanel.style.display = 'flex'; adminTab('dashboard'); loadAdminDashboard(); loadAdminPosts(); loadAdminUsers(); loadAdminLogs(); }
+function closeAdmin(){ adminPanel.style.display = 'none'; }
+document.getElementById('btnAdminOpen').addEventListener('click', openAdmin);
+function adminTab(tab){
+  document.querySelectorAll('.admin-section').forEach(s=>s.style.display='none');
+  if(tab==='dashboard') document.getElementById('admin-dashboard').style.display = 'block';
+  if(tab==='posts') document.getElementById('admin-posts').style.display = 'block';
+  if(tab==='users') document.getElementById('admin-users').style.display = 'block';
+  if(tab==='logs') document.getElementById('admin-logs').style.display = 'block';
+  if(tab==='settings') document.getElementById('admin-settings').style.display = 'block';
+}
+async function loadAdminDashboard(){
+  const posts = await idbGetAll('posts');
+  const users = await idbGetAll('users');
+  const files = await idbGetAll('files');
+  const totalLikes = posts.reduce((acc,p)=> acc + (p.likes?.length||0), 0);
+  document.getElementById('admTotalPosts').textContent = posts.length;
+  document.getElementById('admTotalUsers').textContent = users.length;
+  document.getElementById('admTotalFiles').textContent = files.length;
+  document.getElementById('admTotalLikes').textContent = totalLikes;
+}
+async function loadAdminPosts(){
+  const container = document.getElementById('adminPostsList'); container.innerHTML = '';
+  const posts = await idbGetAll('posts');
+  posts.sort((a,b)=> new Date(b.createdAt) - new Date(a.createdAt));
+  for(const p of posts){
+    const el = document.createElement('div'); el.className='card'; el.style.marginBottom='12px';
+    el.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><div><strong>${escapeHtml(p.title)}</strong><div class="small muted">${escapeHtml(p.curso)} • ${escapeHtml(p.tipoEvento)} • ${p.ano}</div></div>
+      <div style="display:flex;gap:8px">
+        <button class="btn small" onclick="adminEditPost('${p.id}')">Editar</button>
+        <button class="btn warn small" onclick="adminDeletePost('${p.id}')">Remover</button>
+      </div></div>
+      <div style="margin-top:8px">${escapeHtml(p.descricao || '')}</div>`;
+    container.appendChild(el);
+  }
+}
+async function adminEditPost(postId){
+  closeAdmin();
+  openPostModal(postId, true);
+}
+async function adminDeletePost(postId){
+  if(!confirm('Remover postagem permanentemente?')) return;
+  await removePostRecord(postId);
+  await loadAdminPosts();
+  await renderGallery();
+  await loadAdminDashboard();
+}
+async function loadAdminUsers(){
+  const container = document.getElementById('adminUsersList'); container.innerHTML = '';
+  const users = await idbGetAll('users');
+  users.sort((a,b)=> (a.nome||'').localeCompare(b.nome||''));
+  for(const u of users){
+    const el = document.createElement('div'); el.className='card'; el.style.marginBottom='12px';
+    el.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><div><strong>${escapeHtml(u.nome)}</strong><div class="small muted">${escapeHtml(u.cargo)} • ${u.role || 'user'}</div></div>
+      <div style="display:flex;gap:8px">
+        ${u.role !== 'admin' ? `<button class="btn small" onclick="promoteUser('${u.id}')">Promover</button>` : ''}
+        <button class="btn warn small" onclick="removeUser('${u.id}')">Remover</button>
+      </div></div>`;
+    container.appendChild(el);
+  }
+}
+async function promoteUser(userId){
+  const u = await idbGet('users', userId);
+  if(!u) return alert('Usuário não encontrado');
+  u.role = 'admin';
+  await idbPut('users', u);
+  await loadAdminUsers();
+  await loadAdminDashboard();
+}
+async function removeUser(userId){
+  if(!confirm('Remover usuário? Essa ação é irreversível.')) return;
+  await idbDelete('users', userId);
+  await loadAdminUsers();
+  await loadAdminDashboard();
+  await renderTabs();
+  await renderGallery();
+}
+async function loadAdminLogs(){
+  const l = await idbGetAll('logs');
+  const out = l.sort((a,b)=> new Date(b.when) - new Date(a.when)).map(x=>`${x.when} — ${x.text}`).join('\n');
+  document.getElementById('adminLogs').textContent = out;
+}
+
+/* ---------------------------
+   Reset all data
+   --------------------------- */
+function resetAllData(){
+  if(!confirm('Deseja realmente APAGAR TUDO?')) return;
+  localStorage.clear();
+  const req = indexedDB.deleteDatabase(DB_NAME);
+  req.onsuccess = ()=> { alert('Todos os dados foram removidos. Recarregue a página.'); location.reload(); };
+  req.onerror = ()=> alert('Erro ao limpar DB.');
+}
+
+/* ---------------------------
+   Helper: open/close admin quickly
+   --------------------------- */
+function openAdminPanel(){ if(isAdmin()){ openAdmin(); } else { alert('Somente Admin.'); } }
+function closeAdmin(){ adminPanel.style.display = 'none'; }
+
+/* ---------------------------
+   Misc helpers
+   --------------------------- */
+function exportJSON(obj, name='export.json'){ const blob = new Blob([JSON.stringify(obj,null,2)],{type:'application/json'}); const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href=url; a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000); }
+
+/* ---------------------------
+   Map UI actions
+   --------------------------- */
+document.getElementById('btnTheme').addEventListener('click', ()=>{
+  const cur = document.body.getAttribute('data-theme') || 'dark';
+  const next = cur === 'dark' ? 'light' : 'dark';
+  document.body.setAttribute('data-theme', next);
+  localStorage.setItem('eeep_theme', next);
+});
+document.getElementById('btnShowStorage').addEventListener('click', async ()=>{/* handled above */});
+document.getElementById('btnClearStorage').addEventListener('click', async ()=>{/* handled above */});
+
+/* ---------------------------
+   map helpers already defined earlier
+   --------------------------- */
+
+/* ---------------------------
+   Logs: simple wrapper
+   --------------------------- */
+async function appendLog(msg){ await logAction(msg); if(adminPanel.style.display==='flex') loadAdminLogs(); }
+
+/* ---------------------------
+   On load
+   --------------------------- */
+(async ()=>{ await initApp(); })();
+
+</script>
+</body>
+</html>
